@@ -1,0 +1,47 @@
+name: Build APK
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Prepare project
+        run: |
+          unzip -oq "*.zip"
+          dir=.
+          if [ -d DawaQareeb ]; then dir=DawaQareeb; fi
+          echo "DIR=$dir" >> "$GITHUB_ENV"
+          if [ -f google-services.json ]; then
+            cp google-services.json "$dir/app/"
+          elif [ ! -f "$dir/app/google-services.json" ]; then
+            echo "::warning::No google-services.json. This APK will not connect to Firebase."
+            cat > "$dir/app/google-services.json" <<'JSON'
+          {"project_info":{"project_number":"123456789012","project_id":"placeholder","storage_bucket":"placeholder.appspot.com"},
+           "client":[{"client_info":{"mobilesdk_app_id":"1:123456789012:android:0123456789abcdef","android_client_info":{"package_name":"ps.dawaqareeb"}},
+           "oauth_client":[],"api_key":[{"current_key":"AIzaSyA00000000000000000000000000000000"}],"services":{}}],"configuration_version":"1"}
+          JSON
+          fi
+      - name: Build
+        run: |
+          set -o pipefail
+          cd "$DIR"
+          gradle assembleDebug --no-daemon --stacktrace 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: dawa-qareeb-apk
+          path: ${{ env.DIR }}/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v6
+        if: failure()
+        with:
+          name: build-log
+          path: build.log
